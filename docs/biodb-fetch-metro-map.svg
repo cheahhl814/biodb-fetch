@@ -156,5 +156,5 @@
     <path class="det" d="M44 790H92"/><text x="104" y="796">detour (license · fallback · failure)</text>
     <path class="ln" stroke="#d62839" d="M424 790H472" style="stroke-width:8"/><text x="484" y="796">NO-GO halt</text>
   </g>
-  <text class="c" x="1556" y="878" text-anchor="end">biodb-fetch v1.0.1 · schematic, not to scale · see SKILL.md</text>
+  <text class="c" x="1556" y="878" text-anchor="end">biodb-fetch v1.1.0 · schematic, not to scale · see SKILL.md</text>
 </svg>
