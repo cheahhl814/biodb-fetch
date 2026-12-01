@@ -79,7 +79,7 @@ This sub-skill has **4 stop points** (SP1–SP3a, SP3). Each fires only when the
 
 | Trigger | Evidence check | Action |
 | --- | --- | --- |
-| Consumer needs GBIF headless downloads or BOLD bulk package, but no GBIF_USERNAME/PASSWORD or BOLD token is configured | Account-gated sources | Ask: "`<source>` needs an account. (A) configure credentials now via env vars (recommended, never echoed), (B) use the public tier only (BOLD per-record API is public; GBIF occurrence search is public but bulk download is not), (C) abort" |
+| Consumer needs GBIF headless downloads or BOLD bulk package, but `GBIF_USER`/`GBIF_PASSWORD`/`GBIF_EMAIL` (all three are required by `scripts/occurrence_gbif.py`) or a BOLD bulk arrangement are not configured | Account-gated sources | Ask: "`<source>` needs an account. (A) configure credentials now via env vars `GBIF_USER`, `GBIF_PASSWORD`, `GBIF_EMAIL` (recommended, never echoed), (B) use the public tier only (BOLD v5 per-record API is public; GBIF occurrence search/count is public but headless download is not), (C) abort" |
 
 **Auto-pick when**: the consumer request stays within the public tier. Default: proceed public, note the boundary.
 
@@ -121,13 +121,16 @@ pixi run prefetch --version 2>/dev/null || echo "prefetch MISSING"
 #             https://api.ncbi.nlm.nih.gov/datasets/v2
 #   reads:     https://www.ebi.ac.uk/ena/portal/api/  (ENA — DEFAULT first-choice mirror)
 #             https://sra-pub.s3.amazonaws.com/       (SRA mirror)
+#             https://www.ebi.ac.uk/metagenomics/api/v2 (MGnify API v2 — analyses/studies)
 #   geo:       https://ftp.ncbi.nlm.nih.gov/geo/
 #   id-mapping: https://rest.uniprot.org/  https://rest.ensembl.org/ (check https://www.ensembl.org for BioMart)
 #   orthologs: https://orthodb.org/ https://www.ensembl.org/biomart/martservice
-#   markers:   https://plutof.ut.ee/ (UNITE DOI)  https://boldsystems.org/ (BOLD API)
-#   marine:    https://api.obis.org/v3 (OBIS public — no creds)  https://marinespecies.org/rest (WoRMS)
+#   markers:   https://plutof.ut.ee/ (UNITE DOI)  https://portal.boldsystems.org/ (BOLD v5 portal API;
+#             the v4 https://boldsystems.org/index.php/API_Public/* endpoints 301-redirect to a 404 — dead)
+#   occurrence: https://api.obis.org/v3 (OBIS public — no creds)  https://api.gbif.org/v1 (GBIF; search/count public, downloads need creds)
+#             https://marinespecies.org/rest (WoRMS)
 #             https://zenodo.org/ (Mitohelper/MIDORI2/region refs)  https://drive.google.com/ (DECIPHER)
-#   taxonomy:  https://api.checklistbank.org/ (COL XR)
+#   taxonomy:  https://api.checklistbank.org/ (COL XR)  https://data.gtdb.ecogenomic.org (GTDB releases, CC BY-SA)
 curl -sI --max-time 15 "<url>" -o /dev/null -w "%{http_code}\n"   # per endpoint; record all codes
 
 # 2c. Credentials

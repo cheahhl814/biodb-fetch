@@ -86,7 +86,7 @@ pixi run python3 scripts/ncbi_fetch.py search --db nucleotide --query 'human[ORG
 pixi run python3 scripts/ncbi_datasets.py genome --accession GCA_000008985.4 --include genome,gff3 --out work/genome
 pixi run python3 scripts/sra_fetch.py download --srr SRR1234567 --out work/reads   # ENA-first
 pixi run python3 scripts/idmap.py uniprot-fetch --ids-file ids.txt --format fasta --outdir work/proteins   # also uniprot-search / uniprot-proteome
-pixi run python3 scripts/taxonomy.py --help    # other domains: marker_refs.py, occurrence_marine.py, geo_fetch.py, idmap.py, orthologs_fetch.py, gtdb_fetch.py
+pixi run python3 scripts/taxonomy.py --help    # other domains: marker_refs.py, occurrence_marine.py, occurrence_gbif.py, mgnify_fetch.py, geo_fetch.py, idmap.py, orthologs_fetch.py, gtdb_fetch.py
 
 # Phase 3 — QC (only scripted phase; recomputes md5s, checks formats + contract_version)
 pixi run qc --outdir work/reads
@@ -170,6 +170,9 @@ biodb-fetch/
 ├── qc/            # Phase sub-skill
 ├── debug/            # Phase sub-skill
 ├── battle-test/            # Phase sub-skill
+├── scripts/                 # Fetch/QC entry points (fetch scripts + dbaccess_common.py)
+├── test-data/               # Offline fixtures + unit tests (deterministic, no network)
+├── store/                   # Local shared data lake (gitignored, never committed; rsync --exclude='store/')
 ├── bin/
 │   └── skill-update-check.py  # Self-update check (pixi run update-check)
 ```

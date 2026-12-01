@@ -36,7 +36,7 @@ disable-model-invocation: true
 3. **Contract wiring** — preflight/run/qc/debug artifact names referenced by the next phase's Inputs table all match.
 4. **Signature-library completeness** — ≥ 3 entries in each sub-skill's §Signature library.
 5. **Scripts parse** — `python3 -m py_compile scripts/*.py` all green (offline-safe, no fetch executed).
-6. **Docs-corpus freshness** — every tool in pixi.toml has `docs-corpus/<tool>/README.md` with ≥1 populated source; `.fingerprints` matches current md5 of corpus files.
+6. **Docs-corpus freshness** — every tool in pixi.toml has `docs-corpus/<tool>/README.md` with ≥1 populated source; `.fingerprints` (sha256) matches every corpus markdown file (`sha256sum -c docs-corpus/.fingerprints`).
 7. **Pixi parse** — `pixi lock --dry-run` solves (no isolated envs in this skill: joint solve at preflight).
 8. **Git hygiene** — `.gitignore` covers run artifacts (skill-built.md, battle-test-report.md, preflight.md, *_evidence.txt); `git ls-files -ci --exclude-standard` empty; `params.json` tracked.
 9. **Self-update check** — `bin/skill-update-check.py` exists, py_compiles, referenced by README.md + pixi.toml.

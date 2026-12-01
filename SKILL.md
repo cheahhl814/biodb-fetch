@@ -1,6 +1,6 @@
 ---
 name: biodb-fetch
-description: 'Reusable dependency skill for programmatic database retrieval across eight domains: ncbi (Entrez + Datasets v2 CLI, routed by Datasets-vs-E-utilities rule), reads (SRA/ENA/STRIDES, ENA-first), geo (SuperSeries detection), id-mapping (UniProt async, Ensembl REST, BioMart bulk), orthologs-precomputed (OrthoDB/Compara/OMA/eggNOG), marker-references (eDNA libraries: UNITE/PlutoF, BOLD API, Mitohelper/SILVA/PR2/MIDORI2, DECIPHER-via-gdown), occurrence-marine (OBIS public API w/ WKT-year filters), taxonomy (NCBI Datasets + CoL XR/ChecklistBank + WoRMS AphiaIDs). Every fetch script emits a manifest.tsv with contract_version so consumer skills get a stable testable contract; licenses (CC-BY-NC) gate in code. Compute-heavy topics (BLAST, homology, interactions) out of scope. Read-side counterpart of ena-submit; pairs with lit-fetch (papers vs records). Built via skill-forge.'
+description: 'Reusable dependency skill for programmatic database retrieval across eight domains. Use when a consumer needs records or files: ncbi (Entrez + Datasets v2 CLI, routed by Datasets-vs-E-utilities rule), reads (SRA/ENA/MGnify API v2, ENA-first), geo (SuperSeries detection), id-mapping (UniProt async + UniProtKB record/sequence retrieval, Ensembl REST, BioMart bulk), orthologs-precomputed (OrthoDB/Compara/OMA/eggNOG), marker-references (eDNA libraries: UNITE/PlutoF, BOLD v5 portal API, Mitohelper/SILVA/PR2/MIDORI2, DECIPHER-via-gdown), occurrence (OBIS + GBIF occurrence/count/DOI-tracked downloads, WKT-year filters), taxonomy (NCBI Datasets + CoL XR/ChecklistBank + WoRMS + GTDB releases). Every fetch script emits a manifest.tsv with contract_version so consumer skills get a stable testable contract; licenses (CC-BY-NC, CC BY-SA) gate in code. Compute-heavy topics (BLAST, homology, interactions) out of scope. Read-side counterpart of ena-submit; pairs with lit-fetch. Built via skill-forge.'
 version: 1.0.1
 updated: "2026-11-17"
 triggers:
@@ -99,10 +99,10 @@ Auto-pick the default when the evidence is unambiguous. Ask only when the agent 
 | Stage / domain | Sub-skill | Produces |
 | --- | --- | --- |
 | `preflight` | `preflight/access-preflight` | `contract.json` + `preflight-report.md` + `preflight-evidence.txt` |
-| `run` — ncbi / reads / geo / id-mapping / orthologs-precomputed | `run/access-builder` (scripts `ncbi_fetch.py`, `ncbi_datasets.py`, `sra_fetch.py`, `geo_fetch.py`, `idmap.py`, `orthologs_fetch.py`) | `manifest.tsv` + files + `run-report.md` |
-| `run` — marker-references (eDNA libraries) | `run/markers-reference` (`scripts/marker_refs.py`) | `manifest.tsv` rows with license gating |
-| `run` — occurrence-marine (OBIS) | `run/occurrence-marine` (`scripts/occurrence_marine.py`) | occurrence records + `manifest.tsv` |
-| `run` — taxonomy (NCBI/CoL/WoRMS) | `run/taxonomy-backbone` (`scripts/taxonomy.py`) | taxonomy files + `manifest.tsv` |
+| `run` — ncbi / reads (SRA/ENA/MGnify) / geo / id-mapping / orthologs-precomputed | `run/access-builder` (scripts `ncbi_fetch.py`, `ncbi_datasets.py`, `sra_fetch.py`, `mgnify_fetch.py`, `geo_fetch.py`, `idmap.py`, `orthologs_fetch.py`) | `manifest.tsv` + files + `run-report.md` |
+| `run` — marker-references (eDNA libraries: UNITE/PlutoF, BOLD v5, SILVA/PR2/MIDORI2) | `run/markers-reference` (`scripts/marker_refs.py`) | `manifest.tsv` rows with license gating |
+| `run` — occurrence (OBIS + GBIF) | `run/occurrence-marine` (`scripts/occurrence_marine.py`, `scripts/occurrence_gbif.py`) | occurrence records + `manifest.tsv` |
+| `run` — taxonomy (NCBI/CoL/WoRMS/GTDB) | `run/taxonomy-backbone` (`scripts/taxonomy.py`, `scripts/gtdb_fetch.py`) | taxonomy files + `manifest.tsv` |
 | `qc` | `qc/access-qc` (`scripts/qc_check.py --outdir <dir>`) | `qc-report.md` (PASS / PASS-WITH-WARNINGS / FAIL) |
 | failure anywhere | `debug/access-debug` | `debug-report.md` (RECOVERABLE / BLOCKED) |
 | structural self-check | `battle-test/access-battle-test` | `battle-test-report.md` |

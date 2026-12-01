@@ -33,7 +33,7 @@ disable-model-invocation: true
 ## Procedure
 
 ```bash
-# 1. Manifest sanity: header == CONTRACT_VERSION 1 column set; every row has path+md5
+# 1. Manifest sanity: header == CONTRACT_VERSION 2 column set; every row has path+md5+cache
 pixi run python3 scripts/qc_check.py --outdir ./work/biodb-fetch/
 ```
 

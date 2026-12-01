@@ -1,7 +1,7 @@
 [workspace]
 name = "biodb-fetch"
 version = "1.0.1"
-description = "Dependency skill for programmatic bioinformatics database access: NCBI Entrez E-utilities + Datasets v2 CLI, SRA/ENA/STRIDES read download, GEO with SuperSeries detection, UniProt/Ensembl/BioMart ID mapping, and pre-computed ortholog retrieval. Every fetch script emits manifest.tsv with a contract_version that consuming skills verify. Compute-heavy topics (BLAST, remote homology, interaction databases) are deliberately out of scope. Built on the AiX-BIO convention via skill-forge."
+description = "Dependency skill for programmatic bioinformatics database access across eight domains: NCBI Entrez E-utilities + Datasets v2 CLI, SRA/ENA/MGnify read and analysis download, GEO with SuperSeries detection, UniProt/Ensembl/BioMart ID mapping (incl. UniProtKB records), pre-computed ortholog retrieval, eDNA marker references (UNITE/PlutoF, BOLD v5, SILVA/PR2/MIDORI2), occurrence (OBIS + GBIF), and taxonomy backbones (NCBI/CoL/WoRMS/GTDB). Every fetch script emits manifest.tsv with a contract_version that consuming skills verify. Compute-heavy topics (BLAST, remote homology, interaction databases) are deliberately out of scope. Built on the AiX-BIO convention via skill-forge."
 channels = ["conda-forge", "bioconda"]
 platforms = ["linux-64", "osx-64", "osx-arm64"]
 
