@@ -75,11 +75,11 @@ For more information, see the [documentation](https://pyobis.readthedocs.io/).
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License - see the [LICENSE](https://github.com/iobis/pyobis/blob/main/LICENSE) file for details.
 
 ## Contributing
 
-Please read [CONTRIBUTING.md](CONTRIBUTING.md) for details on our code of conduct and the process for submitting pull requests.
+Please read [CONTRIBUTING.md](https://github.com/iobis/pyobis/blob/main/CONTRIBUTING.md) for details on our code of conduct and the process for submitting pull requests.
 
 ## Library API
 
@@ -95,7 +95,7 @@ You can import the entire library, or each module individually as needed.
 
 ## Usage Guide
 
-For a detailed usage guide with information about inputs, output and module functions please read the [Usage Guide](notebooks/usage_guide.ipynb)
+For a detailed usage guide with information about inputs, output and module functions please read the [Usage Guide](https://github.com/iobis/pyobis/blob/main/notebooks/usage_guide.ipynb)
 
 ## Sample analysis
 
@@ -104,9 +104,9 @@ To get full experience of the interactive plots (eg. geoplots, etc) please open 
 
 ## Meta
 
-* License: MIT, see [LICENSE file](LICENSE)
-* Help make this project even more useful! Please read the [Contributing Guide](CONTRIBUTING.md).
-* Please note that this project is released with a [Contributor Code of Conduct](CONDUCT.md). By participating in this project you agree to abide by its terms.
+* License: MIT, see [LICENSE file](https://github.com/iobis/pyobis/blob/main/LICENSE)
+* Help make this project even more useful! Please read the [Contributing Guide](https://github.com/iobis/pyobis/blob/main/CONTRIBUTING.md).
+* Please note that this project is released with a [Contributor Code of Conduct](https://github.com/iobis/pyobis/blob/main/CONDUCT.md). By participating in this project you agree to abide by its terms.
 
 ## Further Reading
 

@@ -49,7 +49,8 @@ Every fetch script writes/append-merges `manifest.tsv` with EXACTLY these column
 | `retrieval_date` | ISO8601 UTC |
 | `tool` | e.g. `datasets 18.38.0` / `requests 2.x` |
 | `format` | `fasta`/`fastq`/`gff`/`json`/`tsv`/`txt` |
-| `contract_version` | `1` — consumer preflights assert this exists and is ≥ expected |
+| `contract_version` | `2` — consumer preflights assert this exists and is ≥ expected (v2 = v1 + `cache` column; v1 manifests predate the shared store and FAIL qc) |
+| `cache` | `hit` / `miss` / `-` — whether the payload came from the shared store (`hit` rows need an md5 to verify) |
 
 Consumers must read ONLY the manifest and MUST NOT parse the skill's internals. If a consumer needs a transform (e.g. decompress, filter), do it downstream of the manifest row.
 

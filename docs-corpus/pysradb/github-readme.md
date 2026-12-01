@@ -329,7 +329,7 @@ df = client.metadata(
 )
 ```
 
-See [Notebook 09](notebooks/09.Metadata_enrichment.ipynb) for a runnable
+See [Notebook 09](https://github.com/saketkc/pysradb/blob/develop/notebooks/09.Metadata_enrichment.ipynb) for a runnable
 overview that previews setup without starting local model services.
 
 
