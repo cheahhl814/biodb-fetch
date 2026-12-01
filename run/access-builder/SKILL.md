@@ -1,6 +1,6 @@
 ---
 name: access-builder
-description: Execute database retrieval under the manifest.tsv contract across five domains with source-routing rules — ncbi (Entrez + Datasets CLI), reads (ENA-first → SRA → STRIDES), geo (SuperSeries detection), id-mapping (BioMart bulk, REST single, UniProt async) plus UniProtKB record/sequence retrieval (accession lists, streamed queries, proteomes; release-scoped cache), orthologs-precomputed (OrthoDB/Compara/OMA/eggNOG). Use when a consumer skill needs records, sequences, FASTQs, ID maps, or precomputed orthologs.
+description: Execute database retrieval under the manifest.tsv contract across five domains with source-routing rules — ncbi (Entrez + Datasets CLI), reads (ENA-first → SRA → STRIDES, plus MGnify API v2 study/analysis result files), geo (SuperSeries detection), id-mapping (BioMart bulk, REST single, UniProt async) plus UniProtKB record/sequence retrieval (accession lists, streamed queries, proteomes; release-scoped cache), orthologs-precomputed (OrthoDB/Compara/OMA/eggNOG). Use when a consumer skill needs records, sequences, FASTQs, ID maps, precomputed orthologs, or metagenome analysis outputs.
 version: 1.0.1
 updated: "2026-11-17"
 triggers:
@@ -78,6 +78,17 @@ Consumers must read ONLY the manifest and MUST NOT parse the skill's internals. 
 - Download: `scripts/sra_fetch.py download --srr SRR1234567 --out <dir>` — prefers ENA FASTQ; falls back to `prefetch`+`fasterq-dump` SRA direct; records which in `source`.
 - **fasterq-dump scratch trap**: writes *uncompressed* FASTQ to scratch — plan ~3× final size; keep 10x technical reads in mind (they are IN the FASTQ; strip downstream, only if the consumer expects that).
 
+**MGnify (EBI Metagenomics) — processed analysis results, API v2 only.** Use when the consumer needs a study's analyses or a processed result table (taxonomy/OTU/SSU, functional profiles) rather than raw reads. Pinned to `https://www.ebi.ac.uk/metagenomics/api/v2` (spec `openapi.json`, read 2026-12-02); v1 is live but NOT used.
+
+- Studies: `scripts/mgnify_fetch.py studies --biome root:Host-associated:Mammals --limit 100` (lineage includes descendants) or `--accession MGYS00005525` → metadata JSON lines in the store.
+- Analyses: `scripts/mgnify_fetch.py analyses --study MGYS... | --sample SAMN... | --run SRR...` → MGYA... records with `pipeline_version` + `experiment_type`. **API v2 publishes no per-analysis status field** (absent from the schemas and live payloads, verified 2026-12-02), so `status` is null — do not invent one.
+- Downloads: `scripts/mgnify_fetch.py downloads --analysis MGYA00545720`. v2 has **no downloads endpoint**: files are embedded in the analysis detail as `downloads[]` (`alias`, `file_type`, `download_type`, `download_group`, `file_size_bytes`, `url`). Spec-vs-live gap: the spec requires `path` + `parent_identifier` and documents groups like `taxonomies.closed_reference.ssu`, but live v2 returns neither key and always `download_group: "all"` — parse `alias` + `url`, never `path`.
+- Fetch: `scripts/mgnify_fetch.py fetch --analysis MGYA... --file <exact alias | group:type>` (group = `download_group`, type = `download_type`, falling back to `file_type`) → one result file into the store. Refuses >200 MB unless `--yes-large` (size from the listing, else HEAD Content-Length, else a hard streaming cap); verifies `.gz` by magic bytes + full decompression.
+- Manifest row: `accession = MGYA.../<file>`, `tool = dbaccess-mgnify 1.0.0 pipeline=V5` (pipeline version recorded), `url` = the concrete ftp.ebi.ac.uk file. Store identity keys on `{analysis, file, url, pipeline_version}`.
+- Pagination: `count` + `items` only (no next/previous links), page_size silently capped at 100, hard cap 200 pages; 429/5xx retried with `Retry-After`; HTML/non-200/empty/invalid-JSON bodies fail loudly.
+- `--sample` walks `/samples/{acc}/runs/` → `/runs/{run}/analyses/` because `/samples/{acc}/analyses` is a 404 (not in the v2 spec).
+- Licence: EBI Terms of Use (https://www.ebi.ac.uk/about/terms-of-use) impose no additional restriction beyond the data owner's and expect attribution. **No MGnify-specific licence statement was found** (API docs, FAQ, about and FTP pages checked 2026-12-02), and analyses derive from INSDC studies, so per-study terms may apply — surfaced as a note, no `--i-accept-license` gate (gating is for non-commercial licences such as CC BY-NC).
+
 ### Domain 3 — `geo` (GEO + BioStudies/ArrayExpress)
 
 - Fetch: `scripts/geo_fetch.py series --accession GSE12345 --out <dir>`
@@ -138,6 +149,8 @@ NCBI Datasets v2 taxonomy endpoints + Catalogue of Life XR via ChecklistBank API
 | `HTTP 414 Request URI Too Long` (uniprot accessions) | `accessions=` list exceeds the URL cap (~7 KB encoded) | chunk the id list (the script does this automatically) |
 | `Too many OR conditions in query. Maximum allowed is 100` | accession list sent as a query instead of `/uniprotkb/accessions` | use `uniprot-fetch`, not `uniprot-search`, for id lists |
 | `truncated stream ... X-Total-Results` | interrupted stream / server-side truncation | re-run (`--refresh`); cached payloads are sidecar-verified, never truncated |
+| `MGnify pagination cap reached` | a v2 list has > 20,000 records at page_size 100 | narrow the query or use the accession form; never page a whole resource |
+| `MGnify ... HTML page instead of JSON` | v2 route wrong (e.g. `/samples/{acc}/analyses` 404) or an error page | use the documented v2 path; downloads live in the analysis detail |
 
 ## What NOT to do
 
@@ -146,6 +159,7 @@ NCBI Datasets v2 taxonomy endpoints + Catalogue of Life XR via ChecklistBank API
 - Do not write into a consumer's internal layout — the contract is `--outdir` + manifest only.
 - Do not use retired UniProt endpoints (pre-2022 strings).
 - Do not process a GEO SuperSeries as a normal series.
+- Do not use MGnify API v1, and do not look for a downloads endpoint or `/samples/{acc}/analyses` in v2 — v2 embeds downloads in the analysis detail and reaches sample analyses via runs.
 - Do not compute orthologs de novo here.
 
 ## Handoff
