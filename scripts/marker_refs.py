@@ -4,7 +4,8 @@
 Retrieves taxonomic-assignment reference libraries by KEY:
   unite       UNITE v10.x general FASTA release (DOI 10.15156/BIO/<ver>) — static/dynamic, fungi/eukaryotes
               (PlutoF-managed; QIIME rescript get-unite-data mechanism)
-  bold        per-record COI via BOLD REST API (boldsystems.org/data/api) — search+retrieval (public tier)
+  bold        per-record COI via the BOLD v5 portal API (portal.boldsystems.org/api) — preprocessor →
+              summary → query → documents/<query_id>/download (public tier, keyless)
   mitohelper  Mitohelper Zenodo reference datasets (12S/COI/QIIME-compatible, Nov2025+ dedup vs MitoFish)
   silva       SILVA NR99 (direct https) — delegate curation to nf-edna reference-db; this executes
   pr2         PR2 releases (GitHub raw)
@@ -16,7 +17,7 @@ counterpart of nf-edna reference-db preflight SP5.
 
 Usage examples:
   marker_refs.py unite --version 10.2 --taxon_group fungi --type static
-  marker_refs.py bold --taxon Thunnus --out-bold-urls
+  marker_refs.py bold --taxon Thunnus --i-accept-license
   marker_refs.py url --url https://example.org/ref.fasta --format fasta
 """
 from __future__ import annotations
@@ -27,6 +28,7 @@ import os
 import subprocess
 import shutil
 import sys
+import urllib.parse
 
 import requests
 
@@ -36,7 +38,11 @@ from dbaccess_common import (CONTRACT_VERSION, HEADERS, RateLimiter, common_args
 
 TOOL = "dbaccess-marker_refs 1.0.0"
 UNITE_DOI_BASE = "https://plutof.ut.ee/doi/10.15156/BIO"
-BOLD_API = "https://boldsystems.org/index.php/API_Public/combined"
+# BOLD v5 portal API (the v4 https://boldsystems.org/index.php/API_Public/* endpoints 301-redirect
+# to a 404 HTML page — found dead on 2026-12-02). Flow per https://portal.boldsystems.org/api:
+# /api/query/preprocessor -> /api/summary -> /api/query -> /api/documents/<query_id>/download
+BOLD_V5_BASE = "https://portal.boldsystems.org"
+BOLD_V5_CAP = 1_000_000  # documented per-query download ceiling; larger sets need support@boldsystems.org
 KNOWN_LICENSE = {"midori2": "CC-BY-NC (non-commercial only — surface before use)", "bold": "BOLD data terms (public records; bulk package needs an account)"}
 
 
@@ -68,28 +74,104 @@ def unite(args, outdir: str) -> list[dict]:
              "cache": "hit" if cached else "miss"}]
 
 
-def bold(args, outdir: str) -> list[dict]:
-    require_license(args, "bold")
-    rate = RateLimiter(1.1)
+def _bold_json(session, rate: RateLimiter, path: str, params: dict, what: str) -> dict:
+    """GET a BOLD v5 JSON endpoint; fail loudly on non-200, HTML or non-JSON bodies."""
     rate.wait()
-    params = {"taxon": args.taxon, "format": "tsv", "seqlen": "100-100000"}
-    resp = requests.get(BOLD_API, headers=HEADERS, params=params, timeout=(15, 600), stream=True)
-    resp.raise_for_status()
-    identity = {"slug": f"bold_{args.taxon.replace(' ', '_')}", "api": BOLD_API, "taxon": args.taxon}
+    resp = session.get(BOLD_V5_BASE + path, headers=HEADERS, params=params, timeout=(15, 120))
+    body = resp.text or ""
+    ctype = (resp.headers.get("Content-Type") or "").lower()
+    is_html = "html" in ctype or body.lstrip().startswith("<")
+    if resp.status_code != 200:
+        _fail(f"BOLD v5 {what} failed: HTTP {resp.status_code} from {path} — "
+              f"{'an HTML error page' if is_html else repr(body[:200])}. "
+              "The v4 boldsystems.org/index.php/API_Public/* endpoints were found dead on 2026-12-02; "
+              f"docs: {BOLD_V5_BASE}/api/docs")
+    if is_html:
+        _fail(f"BOLD v5 {what} returned an HTML page instead of JSON (HTTP {resp.status_code}) — "
+              f"{body[:120]!r}. docs: {BOLD_V5_BASE}/api/docs")
+    try:
+        payload = resp.json()
+    except ValueError:
+        _fail(f"BOLD v5 {what} returned a non-JSON body: {body[:200]!r}")
+    if not isinstance(payload, dict):
+        _fail(f"BOLD v5 {what} returned unexpected JSON ({type(payload).__name__}): {body[:200]!r}")
+    return payload
+
+
+def bold(args, outdir: str) -> list[dict]:
+    """BOLD v5: resolve the taxon term, size the result, then stream the TSV export into the store."""
+    require_license(args, "bold")
+    taxon = (args.taxon or "").strip()
+    # --taxon accepts a bare name (resolved as a tax: term) or explicit triplets, e.g.
+    # "tax:genus:Thunnus;geo:country/ocean:Mexico" (semicolon-delimited, <=250 chars).
+    query = taxon if ":" in taxon else f"tax:{taxon}"
+    identity = {"slug": f"bold_{taxon.replace(' ', '_')}", "api": BOLD_V5_BASE + "/api",
+                "taxon": taxon, "query": query}
     dest = store_payload_path("marker-references", identity, "tsv")
+    row = {"accession": taxon, "source": "bold-api", "path": dest, "tool": TOOL, "format": "tsv",
+           "url": f"{BOLD_V5_BASE}/api/query?query={urllib.parse.quote(query, safe=':;')}&extent=full"}
     if sidecar_match(dest) and not args.refresh:
-        return [{"accession": args.taxon, "source": "bold-api",
-                 "url": resp.url, "path": dest, "tool": TOOL, "format": "tsv", "cache": "hit"}]
+        return [{**row, "cache": "hit"}]
+
+    session = requests.Session()
+    rate = RateLimiter(1.0)
+    # 1. preprocessor: resolve to formal triplets (rejects ambiguous / unmatched terms with 400)
+    pre = _bold_json(session, rate, "/api/query/preprocessor", {"query": query}, "preprocessor")
+    matched = pre.get("successful_terms") or []
+    failed = pre.get("failed_terms") or []
+    if failed or not matched:
+        _fail(f"BOLD v5 could not resolve query {query!r} (failed_terms={failed!r}) — "
+              "pass --taxon as a name like 'Thunnus thynnus' or explicit triplets like tax:genus:Thunnus")
+    canonical = ";".join(str(t.get("matched")) for t in matched)
+    # 2. summary: size the query before pulling records (also the documented cap check)
+    summary = _bold_json(session, rate, "/api/summary",
+                         {"query": canonical, "fields": "marker_code"}, "summary")
+    total = sum(v for group in summary.values() if isinstance(group, dict)
+                for v in group.values() if isinstance(v, int))
+    if total == 0:
+        _fail(f"BOLD v5 returned 0 records for {canonical!r} — check the taxon name/spelling")
+    if total > BOLD_V5_CAP:
+        _fail(f"BOLD v5 query {canonical!r} matches {total} records, above the {BOLD_V5_CAP} per-query "
+              "download cap — narrow --taxon (genus/species, add geo: triplets) or request the full set "
+              "from support@boldsystems.org")
+    # 3. query: mint the query_id token for the full extent (extent_limit: null = everything)
+    q = _bold_json(session, rate, "/api/query", {"query": canonical, "extent": "full"}, "query")
+    qid = q.get("query_id")
+    if not qid:
+        _fail(f"BOLD v5 query returned no query_id: {q!r}")
+    # 4. documents/<query_id>/download: stream the BCDM TSV (includes nuc/marker_code/processid)
+    rate.wait()
+    dl = f"{BOLD_V5_BASE}/api/documents/{qid}/download"
+    resp = session.get(dl, headers=HEADERS, params={"format": "tsv"}, timeout=(15, 600), stream=True)
+    ctype = (resp.headers.get("Content-Type") or "").lower()
+    if resp.status_code != 200:
+        _fail(f"BOLD v5 download failed: HTTP {resp.status_code} — {(resp.text or '')[:200]!r}")
+    if "html" in ctype:
+        _fail(f"BOLD v5 download returned an HTML page instead of TSV (HTTP {resp.status_code}) — "
+              f"{(resp.text or '')[:120]!r}. docs: {BOLD_V5_BASE}/api/docs")
     tmp = dest + ".part"
+    os.makedirs(os.path.dirname(os.path.abspath(tmp)), exist_ok=True)
+    head, written = b"", 0
     with open(tmp, "wb") as fh:
-        fh.write(resp.content)
-    if resp.content and b"error" in resp.content[:100].lower():
+        for chunk in resp.iter_content(1 << 20):
+            if len(head) < 65536:  # BCDM header is wide (~1 KB); keep enough to see line 1 + data
+                head += chunk[:65536 - len(head)]
+            fh.write(chunk)
+            written += len(chunk)
+    header_line = head.split(b"\n", 1)[0].decode("utf-8", "replace")
+    error = None
+    if head.lstrip().startswith(b"<"):
+        error = f"BOLD v5 download returned HTML, not TSV: {head[:120]!r}"
+    elif "processid" not in header_line.lower():
+        error = f"BOLD v5 download is not the BCDM TSV export (first line {header_line[:120]!r})"
+    elif b"\n" not in head or written <= len(header_line.encode("utf-8")) + 1:
+        error = f"BOLD v5 returned no records for {canonical!r} (header only, {written} bytes)"
+    if error:
         os.unlink(tmp)
-        _fail(f"BOLD API error response: {resp.content[:200]!r}")
+        _fail(error)
     os.replace(tmp, dest)
     sidecar_write(dest)
-    return [{"accession": args.taxon, "source": "bold-api",
-             "url": resp.url, "path": dest, "tool": TOOL, "format": "tsv", "cache": "miss"}]
+    return [{**row, "cache": "miss"}]
 
 
 def zenodo_reference(args, outdir: str) -> list[dict]:
