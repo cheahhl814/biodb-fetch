@@ -106,7 +106,8 @@ def sidecar_match(path: str) -> bool:
     side = path + ".sha256"
     if not os.path.exists(side) or not os.path.exists(path):
         return False
-    recorded = open(side).read().split()[0]
+    with open(side, "r", encoding="utf-8") as fh:
+        recorded = fh.read().split()[0]
     return recorded == md5_of(path)
 
 
@@ -192,17 +193,49 @@ def fetch_to_file(
     raise RuntimeError(f"fetch failed after retry: {url}: {last_err}")
 
 
+# columns that identify a manifest row: the payload a request produced AND the cache state of
+# the run that recorded it (a miss = freshly downloaded, a hit = served from the shared store)
+IDENTITY_COLUMNS = ("accession", "source", "path", "cache")
+
+
+def row_identity(row: dict) -> tuple:
+    """Identity of a manifest row: (accession, source, path, cache).
+
+    `cache` is part of the identity on purpose. A miss and a hit are different states of the same
+    payload — "what did this run actually download?" is answerable only if both are recorded —
+    and a --refresh re-runs as a miss, which is a new state too. So a re-run in the SAME state
+    never adds a duplicate row, while a state transition (miss→hit, hit→miss) appends one row per
+    state. This is the identity the existing suites pin (test_bold_v5, test_uniprot_records expect
+    ["miss", "hit"] across two runs). Volatile fields (retrieval_date, md5, bytes) are excluded:
+    they change without the request identity changing. The store-global manifest de-duplicates on
+    this same 4-tuple, so both manifests agree on what counts as the same row.
+    """
+    return tuple(str(row.get(c, "-")) for c in IDENTITY_COLUMNS)
+
+
+def _line_identity(parts: list[str]) -> tuple:
+    """Identity of an existing manifest.tsv line (same tuple as row_identity)."""
+    return tuple(parts[MANIFEST_COLUMNS.index(c)] for c in IDENTITY_COLUMNS)
+
+
 def manifest_append(outdir: str, rows: list[dict], tool: str) -> str:
-    """Append rows to <outdir>/manifest.tsv, de-duplicated on (accession, source, path)."""
+    """Append rows to <outdir>/manifest.tsv, de-duplicated on (accession, source, path, cache).
+
+    A row whose identity already exists but whose md5 changed (a --refresh re-pull) replaces the
+    old row in place so the manifest never carries a stale md5."""
     os.makedirs(outdir, exist_ok=True)
     mpath = os.path.join(outdir, "manifest.tsv")
-    existing = set()
+    lines: list[str] = []      # existing data rows, file order
+    index: dict[tuple, int] = {}   # row identity -> position in `lines`
     if os.path.exists(mpath):
         with open(mpath, "r", encoding="utf-8") as fh:
-            for line in fh:
-                parts = line.rstrip("\n").split("\t")
+            for line in fh.read().splitlines()[1:]:
+                parts = line.split("\t")
                 if len(parts) == len(MANIFEST_COLUMNS):
-                    existing.add((parts[0], parts[1], parts[3]))
+                    index[_line_identity(parts)] = len(lines)
+                    lines.append(line)
+    md5_i = MANIFEST_COLUMNS.index("md5")
+    replaced = False
     fresh = []
     for row in rows:
         row.setdefault("tool", tool)
@@ -214,18 +247,27 @@ def manifest_append(outdir: str, rows: list[dict], tool: str) -> str:
             row["bytes"] = os.path.getsize(row["path"])
         elif row.get("path") == "-":
             row.update({"md5": "-", "bytes": "-"})
-        key = (row["accession"], row["source"], row["path"], row.get("cache", "-"))
-        if key not in existing:
-            existing.add(key)
+        key = row_identity(row)
+        line = "\t".join(str(row.get(c, "-")) for c in MANIFEST_COLUMNS)
+        if key not in index:
+            index[key] = len(lines)
+            lines.append(line)
+            fresh.append(row)
+        elif lines[index[key]].split("\t")[md5_i] != str(row.get("md5", "-")):
+            # same request/state but the payload changed (a --refresh re-pull of growing data):
+            # replace the row in place, or the manifest keeps a stale md5 and QC reports a false mismatch
+            lines[index[key]] = line
+            replaced = True
             fresh.append(row)
     if not fresh:
         return mpath
-    new_file = not os.path.exists(mpath)
-    with open(mpath, "a", encoding="utf-8") as fh:
-        if new_file:
-            fh.write("\t".join(MANIFEST_COLUMNS) + "\n")
-        for row in fresh:
-            fh.write("\t".join(str(row.get(c, "-")) for c in MANIFEST_COLUMNS) + "\n")
+    if replaced or not os.path.exists(mpath):
+        with open(mpath, "w", encoding="utf-8") as fh:
+            fh.write("\t".join(MANIFEST_COLUMNS) + "\n" + "\n".join(lines) + "\n")
+    else:
+        with open(mpath, "a", encoding="utf-8") as fh:
+            for row in fresh:
+                fh.write("\t".join(str(row.get(c, "-")) for c in MANIFEST_COLUMNS) + "\n")
     # every payload row is mirrored into the store-global manifest (cross-skill inventory);
     # cache=hit rows carry no store state — a fresh miss already registered the payload — so
     # mirroring only miss/other rows keeps the store manifest canonical
@@ -237,7 +279,11 @@ def manifest_append(outdir: str, rows: list[dict], tool: str) -> str:
 
 
 def store_manifest_append(rows: list[dict]) -> str:
-    """Append identical rows to <store>/manifest.tsv — the cross-skill data inventory."""
+    """Append rows to <store>/manifest.tsv — the cross-skill data inventory.
+
+    De-duplicated on the same (accession, source, path, cache) identity as manifest_append(), so
+    the store inventory and the per-request manifest agree on what counts as the same row.
+    """
     outdir = store_root()
     os.makedirs(outdir, exist_ok=True)
     mpath = os.path.join(outdir, "manifest.tsv")
@@ -246,15 +292,18 @@ def store_manifest_append(rows: list[dict]) -> str:
     existing = set()
     if os.path.exists(mpath):
         with open(mpath, "r", encoding="utf-8") as fh:
-            existing.update(fh.read().splitlines())
+            for line in fh:
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) == len(MANIFEST_COLUMNS):
+                    existing.add(_line_identity(parts))
     with open(mpath, "a", encoding="utf-8") as fh:
         if not existing:
             fh.write("\t".join(MANIFEST_COLUMNS) + "\n")
         for row in rows:
-            line = "\t".join(str(row.get(c, "-")) for c in MANIFEST_COLUMNS)
-            if line not in existing:
-                existing.add(line)
-                fh.write(line + "\n")
+            key = row_identity(row)
+            if key not in existing:
+                existing.add(key)
+                fh.write("\t".join(str(row.get(c, "-")) for c in MANIFEST_COLUMNS) + "\n")
     return mpath
 
 
