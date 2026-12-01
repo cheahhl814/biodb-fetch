@@ -1,8 +1,8 @@
 ---
 name: access-debug
 description: Failure interpreter for biodb-fetch fetches — signature library over network (HTTP codes, DNS, redirects), rate limits (429/502), credential (401/403 + api_key), mirror outages (ENA ↔ SRA ↔ STRIDES), stale WebEnv history, weekly NCBI index lag, UniProt/Ensembl endpoint migrations. Writes debug-report.md with RECOVERABLE/BLOCKED verdict. Use when a fetch script fails and the signature is not obvious.
-version: 1.0.1
-updated: "2026-11-17"
+version: 1.1.0
+updated: "2026-12-02"
 triggers:
   - "database access failed"
   - "efetch error"

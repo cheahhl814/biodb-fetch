@@ -1,8 +1,8 @@
 ---
 name: access-preflight
 description: Validate the environment before any database retrieval — pixi env + tools, network reachability per endpoint, NCBI email/api_key readiness, scratch disk (the fasterq-dump ~3× FASTQ space trap), and rate-limit budget. Writes contract.json (machine) + report. Refuses to proceed on GO/NO-GO failures. Use when starting retrieval work, after long pauses, or when a consumer skill delegates its data-download step.
-version: 1.0.1
-updated: "2026-11-17"
+version: 1.1.0
+updated: "2026-12-02"
 triggers:
   - "preflight database access"
   - "check ncbi api key"

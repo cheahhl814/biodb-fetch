@@ -1,7 +1,7 @@
 ---
 name: taxbackdrop-marker-references
 description: Retrieval runbook for eDNA metabarcoding marker-reference libraries — UNITE (PlutoF DOI, v10.2+), BOLD v5 portal API per-record COI, Mitohelper Zenodo datasets (12S/COI), SILVA/PR2/MIDORI2/DECIPHER execution with gdown-for-Drive handling, and explicit CC-BY-NC license gating. Centralizes nf-edna reference-db's catalog into executable fetches under the manifest contract. Use when a pipeline needs 16S/18S/12S/COI/ITS reference sequences.
-version: 1.0.2
+version: 1.1.0
 updated: "2026-12-02"
 triggers:
   - "edna reference database"

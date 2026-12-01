@@ -1,8 +1,8 @@
 ---
 name: access-builder
 description: Execute database retrieval under the manifest.tsv contract across five domains with source-routing rules — ncbi (Entrez + Datasets CLI), reads (ENA-first → SRA → STRIDES, plus MGnify API v2 study/analysis result files), geo (SuperSeries detection), id-mapping (BioMart bulk, REST single, UniProt async) plus UniProtKB record/sequence retrieval (accession lists, streamed queries, proteomes; release-scoped cache), orthologs-precomputed (OrthoDB/Compara/OMA/eggNOG). Use when a consumer skill needs records, sequences, FASTQs, ID maps, precomputed orthologs, or metagenome analysis outputs.
-version: 1.0.1
-updated: "2026-11-17"
+version: 1.1.0
+updated: "2026-12-02"
 triggers:
   - "download genome"
   - "entrez search fetch"

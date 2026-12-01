@@ -1,7 +1,7 @@
 ---
 name: taxbackdrop-taxonomy-backbone
 description: Retrieval runbook for the taxonomy domain — NCBI Datasets v2 taxonomy endpoints (summary/names/children via the pinned datasets CLI), Catalogue of Life Extended Release via ChecklistBank API, and GTDB release files (bac120/ar53 taxonomy, SSU/16S representative sequences, metadata; CC BY-SA 4.0, licence-gated). Includes the frozen GBIF-Backbone → COL XR migration rule every consumer must know since rgbif 3.9. Use when resolving names to canonical IDs, synonyms or children lists, or fetching a GTDB release.
-version: 1.0.1
+version: 1.1.0
 updated: "2026-12-02"
 triggers:
   - "taxonomy lookup"

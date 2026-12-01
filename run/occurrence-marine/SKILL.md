@@ -1,8 +1,8 @@
 ---
 name: taxbackdrop-occurrence-marine
 description: Retrieval runbook for biodiversity occurrence data — marine via OBIS (pyobis public REST API, scientificname/taxonid/datasetid/nodeid/year/depth/WKT filters, no credentials) and global/terrestrial via GBIF (api.gbif.org/v1 occurrence search and count, plus asynchronous authenticated downloads that carry a key and DOI). Covers occurrences, species checklists, dataset metadata, per-record licence gating (GBIF CC0 / CC-BY / CC-BY-NC), the 300-record page size and 100,000-record deep-paging ceiling, and the credential env-var gate. Use when a pipeline needs species occurrence records for a region — at sea (OBIS) or on land/anywhere (GBIF).
-version: 1.0.1
-updated: "2026-11-17"
+version: 1.1.0
+updated: "2026-12-02"
 triggers:
   - "obis occurrence"
   - "gbif occurrence"

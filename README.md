@@ -1,6 +1,6 @@
 # Database Access & Retrieval for Bioinformatics
 
-[![Version](https://img.shields.io/badge/version-1.0.1-blue)](#-installation)
+[![Version](https://img.shields.io/badge/version-1.1.0-blue)](#-installation)
 [![Type](https://img.shields.io/badge/type-agent%20skill-blueviolet)](#-installation)
 [![Built with](https://img.shields.io/badge/built%20with-skill--forge-orange)](https://github.com/cheahhl814/skill-forge)
 
@@ -17,7 +17,7 @@ Reusable dependency skill for programmatic access to NCBI, EMBL-EBI, and UniProt
 
 
 > [!NOTE]
-> Current version: **v1.0.1** (updated 2026-11-17).
+> Current version: **v1.1.0** (updated 2026-12-02).
 
 ## Contents
 

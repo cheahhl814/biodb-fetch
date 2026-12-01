@@ -1,8 +1,8 @@
 ---
 name: access-battle-test
 description: Quality gate for the biodb-fetch skill — structural smoke tests (frontmatter coherence, contract wiring, signature libraries, docs-corpus freshness, pixi parse, git hygiene, self-update check, fixtures determinism) plus fixtures-first contract verification against scripts/ (offline) and opt-in live canaries per endpoint (fixtures first — live API tests are nondeterministic). Verdict PASS / PASS-WITH-WARNINGS.
-version: 1.0.1
-updated: "2026-11-17"
+version: 1.1.0
+updated: "2026-12-02"
 triggers:
   - "battle-test database access"
   - "verify skill structure"

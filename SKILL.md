@@ -1,8 +1,8 @@
 ---
 name: biodb-fetch
 description: 'Reusable dependency skill for programmatic database retrieval across eight domains. Use when a consumer needs records or files: ncbi (Entrez + Datasets v2 CLI, routed by Datasets-vs-E-utilities rule), reads (SRA/ENA/MGnify API v2, ENA-first), geo (SuperSeries detection), id-mapping (UniProt async + UniProtKB record/sequence retrieval, Ensembl REST, BioMart bulk), orthologs-precomputed (OrthoDB/Compara/OMA/eggNOG), marker-references (eDNA libraries: UNITE/PlutoF, BOLD v5 portal API, Mitohelper/SILVA/PR2/MIDORI2, DECIPHER-via-gdown), occurrence (OBIS + GBIF occurrence/count/DOI-tracked downloads, WKT-year filters), taxonomy (NCBI Datasets + CoL XR/ChecklistBank + WoRMS + GTDB releases). Every fetch script emits a manifest.tsv with contract_version so consumer skills get a stable testable contract; licenses (CC-BY-NC, CC BY-SA) gate in code. Compute-heavy topics (BLAST, homology, interactions) out of scope. Read-side counterpart of ena-submit; pairs with lit-fetch. Built via skill-forge.'
-version: 1.0.1
-updated: "2026-11-17"
+version: 1.1.0
+updated: "2026-12-02"
 triggers:
   - "biomart id mapping"
   - "catalogue of life"
