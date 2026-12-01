@@ -1,6 +1,6 @@
 ---
 name: access-builder
-description: Execute database retrieval under the manifest.tsv contract across five domains with source-routing rules — ncbi (Entrez + Datasets CLI), reads (ENA-first → SRA → STRIDES), geo (SuperSeries detection), id-mapping (BioMart bulk, REST single, UniProt async), orthologs-precomputed (OrthoDB/Compara/OMA/eggNOG). Use when a consumer skill needs records, sequences, FASTQs, ID maps, or precomputed orthologs.
+description: Execute database retrieval under the manifest.tsv contract across five domains with source-routing rules — ncbi (Entrez + Datasets CLI), reads (ENA-first → SRA → STRIDES), geo (SuperSeries detection), id-mapping (BioMart bulk, REST single, UniProt async) plus UniProtKB record/sequence retrieval (accession lists, streamed queries, proteomes; release-scoped cache), orthologs-precomputed (OrthoDB/Compara/OMA/eggNOG). Use when a consumer skill needs records, sequences, FASTQs, ID maps, or precomputed orthologs.
 version: 1.0.1
 updated: "2026-11-17"
 triggers:
@@ -84,13 +84,22 @@ Consumers must read ONLY the manifest and MUST NOT parse the skill's internals. 
 - **SuperSeries trap**: detect SuperSeries BEFORE processing (GEOparse exposes the relations field; sample list is empty or points to SubSeries). If SuperSeries → enumerate SubSeries, fetch per-SubSeries, record the split in the manifest (`source` = `geo-subseries`).
 - Processed-vs-raw decision: raw (FASTQ) generally unavailable on GEO — if the platform is sequencing and raw needed, route to Domain 2 with the linked SRA accessions.
 
-### Domain 4 — `id-mapping` (UniProt REST / Ensembl REST / BioMart)
+### Domain 4 — `id-mapping` + UniProtKB records (UniProt REST / Ensembl REST / BioMart)
 
-**Tool-selection rule: BioMart for bulk (>5K IDs), Ensembl REST for singles, UniProt for protein-centric mappings.**
+**Tool-selection rule: BioMart for bulk ID mapping (>5K IDs), Ensembl REST for singles, UniProt for protein-centric mappings and any protein record/sequence retrieval.**
 
-- Bulk: `scripts/idmap.py biomart --ids-file ids.txt --from ensembl_gene_id --to hgnc_symbol --out <dir>` (pybiomart; one query for thousands — NEVER a per-ID REST loop)
-- UniProt async: `scripts/idmap.py uniprot --ids-file ids.txt --from Ensembl --to UniProtKB --out <dir>` — submits a job, polls the job URL until done (stream endpoint); records job id in the manifest.
-- Pitfalls: UniProt REST moved endpoints + JSON schema in 2022 — old `uniprot.org/...` paths return 301/404; map IDs to *current* accessions (`UP00...` style not legacy `UniProtKB/Swiss-Prot` prose).
+Both live in `scripts/idmap.py` (single home for UniProt/REST id work; shared store + `manifest.tsv` contract v2).
+
+- Bulk ID map: `scripts/idmap.py biomart --ids-file ids.txt --from ensembl_gene_id --to hgnc_symbol --outdir <dir>` (pybiomart; one query for thousands — NEVER a per-ID REST loop)
+- UniProt async map: `scripts/idmap.py uniprot --ids-file ids.txt --from Ensembl --to UniProtKB --outdir <dir>` — submits a job, polls until done; records the job id.
+- Records for an ID list: `scripts/idmap.py uniprot-fetch --ids-file ids.txt --format fasta|tsv|json [--fields accession,protein_name,...]` → `/uniprotkb/accessions` (the list endpoint; chunked by encoded URL length, merged into ONE store file per request identity).
+- Query results: `scripts/idmap.py uniprot-search --query '<UniProt query>' --format fasta|tsv|json [--limit N]` → `/uniprotkb/stream` (no pagination; `size` is ignored, so `--limit` stops the read; default 500, refuses >100000 without `--yes-large`).
+- Proteome sequences: `scripts/idmap.py uniprot-proteome --upid UP000005640 --format fasta|tsv` → `/uniprotkb/stream?query=proteome:UP000005640`. Never loop per-accession for a proteome.
+- Endpoint facts (verified 2026-12-02): id *lists* go to `/uniprotkb/accessions` (not a query with N `OR accession:` terms — the query endpoint caps OR conditions at 100); long `accessions=` URLs return HTTP 414 above ~7 KB encoded, hence chunking; stream handles ≤10,000,000 entries and may answer 429 under load (use pagination or retry later).
+- Release scoping: `X-UniProt-Release` and `X-UniProt-Release-Date` are read from a HEAD probe and from the payload, written into the manifest `tool` column *and* into the store identity — a new release is a cache miss, never a silent stale hit. A missing `X-UniProt-Release` is a **hard failure** (no unscoped caching); a missing `X-UniProt-Release-Date` is recorded explicitly as `release-date=unknown`.
+- Fail-loud set: non-200, HTML bodies, UniProt `Error messages` bodies, header-only TSV / zero FASTA records / empty JSON `results`, body shorter than `Content-Length`, record count ≠ `X-Total-Results` (on `/accessions` that header counts *accessions supplied*, so a shortfall is reported as inactive/obsolete accessions instead of a failure).
+- Licence: UniProt is **CC BY 4.0** (https://www.uniprot.org/help/license) — attribute UniProt in the run report; no `--i-accept-license` gate (gating is for non-commercial licences such as MIDORI2's CC BY-NC).
+- Pitfalls: UniProt REST moved endpoints + JSON schema in 2022 — old `uniprot.org/...` paths return 301/404; map IDs to *current* accessions (`UP00...` style not legacy `UniProtKB/Swiss-Prot` prose). Ask for `Accept-Encoding: identity` when a `Content-Length` check must be byte-exact (gzip is transparently inflated otherwise).
 
 ### Domain 5 — `orthologs-precomputed`
 
@@ -126,6 +135,9 @@ NCBI Datasets v2 taxonomy endpoints + Catalogue of Life XR via ChecklistBank API
 | `urllib3.exceptions.MaxRetryError ... ensembl.org` | Ensembl REST rate limit (≥15 req/s) or Bead outage | Back off 8 s; switch bulk work to BioMart |
 | `pysradb` missing metadata for SRR | Accession too new / metadata lag | Fall through to `prefetch` SRA direct (mirror order) |
 | BioMart returns empty for valid IDs | Mirror outage or wrong dataset/bio mart selected | Retry other mirror (useast.ensembl.org); verify dataset name via `pybiomart` list |
+| `HTTP 414 Request URI Too Long` (uniprot accessions) | `accessions=` list exceeds the URL cap (~7 KB encoded) | chunk the id list (the script does this automatically) |
+| `Too many OR conditions in query. Maximum allowed is 100` | accession list sent as a query instead of `/uniprotkb/accessions` | use `uniprot-fetch`, not `uniprot-search`, for id lists |
+| `truncated stream ... X-Total-Results` | interrupted stream / server-side truncation | re-run (`--refresh`); cached payloads are sidecar-verified, never truncated |
 
 ## What NOT to do
 
