@@ -22,7 +22,8 @@ import urllib.parse
 from Bio import Entrez
 
 from dbaccess_common import (HEADERS, common_args, common_parser, manifest_append, now_utc,
-                             ncbi_rate_limiter, parse_date_header, sidecar_match, store_payload_path)
+                             ncbi_rate_limiter, parse_date_header, sidecar_match, sidecar_write,
+                             store_payload_path)
 
 TOOL = "dbaccess-ncbi_fetch 1.0.0"
 
@@ -82,19 +83,23 @@ def do_fetch(args) -> int:
                         retmax=args.retmax, usehistory="y", retmode="json")
         es = json.load(h)["esearchresult"]; h.close()
         if int(es["count"]) > args.retmax:
-            print(f"WARN: {es['count']} hits; fetched only first {args.retmax}', file=sys.stderr")
+            print(f"WARN: {es['count']} hits; fetched only first {args.retmax}", file=sys.stderr)
         kw.update({"WebEnv": es["webenv"], "query_key": es["querykey"]})
     else:
         raise SystemExit("need --uids or --query")
     ext = {"fasta": "fasta", "ft": "txt", "ipg": "tsv", "json": "json", "xml": "xml",
            "gb": "gb", "docsum": "json"}.get(args.rettype or "xml", "txt")
     key = args.uids or f"q:{args.query}:{args.retmax}"
-    identity = {"slug": f"eutils_{args.db}_{key[:40]}", "rettype": args.rettype or "xml"}
+    # cache identity covers the FULL request (all ids/query, rettype AND retmode): the slug alone is cut to 40 characters,
+    # so two different id lists sharing a prefix, or the same ids as text vs xml, used to collide and return the wrong payload
+    identity = {"slug": f"eutils_{args.db}_{key[:40]}", "rettype": args.rettype or "xml", "retmode": args.retmode or "xml", "request": key}
     out = store_payload_path("ncbi", identity, ext)
     cached = sidecar_match(out) and not args.refresh
     if not cached:
         h = safe_entrez(Entrez.efetch, **kw)
         payload = h.read(); h.close()
+        if isinstance(payload, str):   # retmode=text (fasta, gb, ...) comes back as str from Biopython
+            payload = payload.encode()
         os.makedirs(os.path.dirname(out), exist_ok=True)
         open(out, "wb").write(payload)
         sidecar_write(out)
